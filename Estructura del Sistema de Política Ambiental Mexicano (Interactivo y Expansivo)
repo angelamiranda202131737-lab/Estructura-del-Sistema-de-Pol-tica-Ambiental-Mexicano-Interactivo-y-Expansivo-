@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mapa Mental: Instrumentos de Política Ambiental</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8f9fa;
+            color: #333;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .container {
+            width: 95%;
+            height: 95vh;
+            background-color: #fff;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            border-radius: 12px;
+            /* Se quitó overflow: hidden para permitir el scroll en el wrapper interno */
+        }
+        /* Nuevo wrapper para activar el scroll */
+        #svg-wrapper {
+            width: 100%;
+            height: calc(95vh - 48px); /* 95vh menos la altura del h1 */
+            overflow: auto; /* ¡Esto permite desplazarse! */
+        }
+
+        /* Estilos del Mapa D3 */
+        .node circle {
+            cursor: pointer;
+            stroke: #333;
+            stroke-width: 1.5px;
+            transition: all 0.3s ease;
+        }
+        .node circle:hover {
+            stroke-width: 3px;
+            filter: brightness(1.1);
+        }
+
+        .node text {
+            font-size: 11px;
+            font-weight: 500;
+            user-select: none;
+        }
+
+        .link {
+            fill: none;
+            stroke: #ccc;
+            stroke-width: 2px;
+            opacity: 0.7;
+        }
+        .root-node {
+            fill: #0077b6; /* Azul profundo */
+            stroke: #004d74;
+        }
+        .level-1 {
+            fill: #48cae4; /* Azul cian */
+            stroke: #0077b6;
+        }
+        .level-2 {
+            fill: #90e0ef; /* Azul claro */
+        }
+        .level-3 {
+            fill: #ade8f4; /* Azul muy claro */
+        }
+        .critical-node {
+            fill: #ff6b6b; /* Rojo para nodos críticos */
+            stroke: #e63946;
+        }
+    </style>
+</head>
+<body>
+
+<div id="mind-map-container" class="container">
+    <h1 class="text-xl font-bold p-4 text-center text-gray-800 border-b">Estructura del Sistema de Política Ambiental Mexicano (Interactivo y Expansivo)</h1>
+    <div id="svg-wrapper">
+        <svg id="mind-map"></svg>
+    </div>
+</div>
+
+<script>
+    // Datos del mapa mental basados en la estructura definida, con emojis para mejorar la estética
+    const treeData = {
+        name: "🌎 POLÍTICA AMBIENTAL EN MÉXICO",
+        class: "root-node",
+        children: [
+            {
+                name: "📝 ADMINISTRATIVOS",
+                class: "level-1",
+                children: [
+                    {
+                        name: "🗺️ Ordenamiento Ecológico Territorial (OET)",
+                        class: "level-2",
+                        children: [
+                            { name: "❌ FALLA: Baja ejecución municipal (OEL)", class: "critical-node", radius: 15 },
+                            { name: "🛢️ CRÍTICA: Exclusión Sector Hidrocarburos", class: "critical-node", radius: 15 }
+                        ]
+                    },
+                    {
+                        name: "⚖️ Evaluación de Impacto Ambiental (EIA)",
+                        class: "level-2",
+                        children: [
+                            { name: "Documento: MIA (Manifiesto)", class: "level-3" },
+                            {
+                                name: "🗣️ PARTICIPACIÓN",
+                                class: "level-3",
+                                children: [
+                                    { name: "Pública (Discrecional)", class: "level-3" },
+                                    { name: "Indígena (Vinculante / Derecho Humano)", class: "critical-node", radius: 12 }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                name: "⚙️ REGULACIÓN DIRECTA",
+                class: "level-1",
+                children: [
+                    {
+                        name: "🛠️ Normalización",
+                        class: "level-2",
+                        children: [
+                            { name: "NOM (Obligatoria)", class: "level-3" },
+                            { name: "NMX (Voluntaria)", class: "level-3" },
+                            { name: "NOM-EM (Emergencia)", class: "level-3" }
+                        ]
+                    }
+                ]
+            },
+            {
+                name: "💰 ECONÓMICOS",
+                class: "level-1",
+                children: [
+                    {
+                        name: "📈 Mecanismos de Mercado",
+                        class: "level-2",
+                        children: [
+                            { name: "Incentivos Fiscales (Crítica: Contradictorios)", class: "critical-node", radius: 15 }
+                        ]
+                    },
+                    {
+                        name: "✅ Autorregulación / Auditoría",
+                        class: "level-2",
+                        children: [
+                            { name: "Objetivo: Superar la ley", class: "level-3" },
+                            { name: "Resultado: Certificación Ambiental", class: "level-3" }
+                        ]
+                    }
+                ]
+            },
+            {
+                name: "📚 EDUCATIVOS",
+                class: "level-1",
+                children: [
+                    { name: "🔬 Investigación / Asistencia Técnica", class: "level-2" },
+                    { name: "🏛️ Entidad: CECADESU", class: "level-2" },
+                    { name: "Objetivo: Fomentar prevención y conservación", class: "level-2" }
+                ]
+            }
+        ]
+    };
+
+    let i = 0, duration = 750, root;
+    // Margen para el centrado del árbol
+    const margin = { top: 50, right: 200, bottom: 30, left: 200 }; 
+    let width, height;
+    let svg, g, tree, diagonal;
+
+    const setupDimensions = () => {
+        const container = document.getElementById('svg-wrapper');
+        // Usar scrollHeight/Width para definir el tamaño mínimo de la visualización inicial
+        const minViewWidth = container.clientWidth - margin.left - margin.right;
+        const minViewHeight = container.clientHeight - margin.top - margin.bottom;
+
+        // Limpiar el SVG antes de redibujar
+        d3.select("#mind-map").selectAll("*").remove(); 
+        
+        svg = d3.select("#mind-map")
+            // Los atributos width/height se establecerán dinámicamente en update()
+            .attr("height", minViewHeight + margin.top + margin.bottom) 
+            .append("g")
+            .attr("transform", `translate(${margin.left},${margin.top})`);
+        
+        tree = d3.tree().size([minViewHeight, minViewWidth]); // El tree usa las dimensiones mínimas para el layout
+        
+        diagonal = d3.linkHorizontal()
+            .x(d => d.y)
+            .y(d => d.x);
+
+        root = d3.hierarchy(treeData, d => d.children);
+        root.x0 = minViewHeight / 2;
+        root.y0 = 0;
+
+        update(root);
+    };
+
+    function collapse(d) {
+        if (d.children) {
+            d._children = d.children;
+            d._children.forEach(collapse);
+            d.children = null;
+        }
+    }
+
+    function update(source) {
+        const treeData = tree(root);
+
+        const nodes = treeData.descendants();
+        const links = treeData.descendants().slice(1);
+
+        // AUMENTO MÁXIMO de la separación horizontal entre niveles (450) para garantizar la lectura
+        nodes.forEach(d => { d.y = d.depth * 450; }); 
+
+        // -----------------------------------------------------
+        // CÁLCULO DINÁMICO DEL TAMAÑO DEL SVG PARA EL SCROLL
+        // -----------------------------------------------------
+        let max_y = 0;
+        let max_x = 0;
+
+        nodes.forEach(d => {
+            if (d.y > max_y) { max_y = d.y; }
+            if (d.x > max_x) { max_x = d.x; }
+        });
+        
+        // El ancho necesario es el Y más lejano + margen derecho + margen izquierdo
+        const requiredWidth = max_y + margin.right + margin.left + 50; 
+        // La altura necesaria es el X más lejano + margen superior + margen inferior
+        const requiredHeight = max_x + margin.top + margin.bottom + 50;
+
+        // Aplicar el ancho y alto requerido al SVG para activar el scroll del wrapper
+        d3.select("#mind-map")
+            .attr("width", requiredWidth)
+            .attr("height", requiredHeight);
+        
+        // Asegurar que el layout vertical del árbol se adapte al nuevo tamaño
+        tree.size([requiredHeight - margin.top - margin.bottom, requiredWidth - margin.left - margin.right]);
+
+        // -----------------------------------------------------
+
+        // NODOS (Nodes)
+        const node = svg.selectAll('g.node')
+            .data(nodes, d => d.id || (d.id = ++i));
+
+        // Nuevo nodo en la posición previa
+        const nodeEnter = node.enter().append('g')
+            .attr('class', 'node')
+            .attr("transform", d => `translate(${source.y0},${source.x0})`)
+            .on('click', click);
+
+        // Añadir círculos para los nodos
+        nodeEnter.append('circle')
+            .attr('r', d => d.data.radius || 10) 
+            .attr('class', d => d.data.class)
+            .attr('stroke', d => d.data.class === 'critical-node' ? '#e63946' : '#333')
+            .attr('stroke-width', 1.5)
+            .style("fill", d => d.data.class === 'critical-node' ? '#ff6b6b' : d.children ? '#48cae4' : '#90e0ef');
+
+        // Añadir etiquetas de texto
+        nodeEnter.append('text')
+            .attr("dy", ".35em")
+            .attr("x", d => d.children || d._children ? -13 : 13)
+            .attr("text-anchor", d => d.children || d._children ? "end" : "start")
+            .attr("font-size", d => d.depth === 0 ? "14px" : "11px") 
+            .attr("font-weight", d => d.depth === 0 ? "bold" : "normal")
+            .text(d => d.data.name);
+
+        // Transición de nodos a su nueva posición
+        const nodeUpdate = nodeEnter.merge(node);
+
+        nodeUpdate.transition()
+            .duration(duration)
+            .attr("transform", d => `translate(${d.y},${d.x})`);
+
+        // Transición de círculos
+        nodeUpdate.select('circle')
+            .attr('r', d => d.data.radius || 10)
+            .style("fill", d => d._children ? '#48cae4' : d.data.class === 'critical-node' ? '#ff6b6b' : '#90e0ef')
+            .attr('cursor', 'pointer');
+
+        // Transición de texto
+        nodeUpdate.select('text')
+            .attr("x", d => d.children || d._children ? -13 : 13)
+            .attr("text-anchor", d => d.children || d._children ? "end" : "start");
+
+
+        // Nodos salientes
+        const nodeExit = node.exit().transition()
+            .duration(duration)
+            .attr("transform", d => `translate(${source.y},${source.x})`)
+            .remove();
+
+        nodeExit.select('circle').attr('r', 1e-6);
+        nodeExit.select('text').style('fill-opacity', 1e-6);
+
+        // ENLACES (Links)
+        const link = svg.selectAll('path.link')
+            .data(links, d => d.id);
+
+        // Nuevo enlace en la posición previa
+        const linkEnter = link.enter().insert('path', "g")
+            .attr("class", "link")
+            .attr('d', d => {
+                const o = { x: source.x0, y: source.y0 };
+                return diagonal({ source: o, target: o });
+            });
+
+        // Transición de enlaces a la nueva posición
+        const linkUpdate = linkEnter.merge(link);
+
+        linkUpdate.transition()
+            .duration(duration)
+            .attr('d', d => diagonal({ source: d.parent, target: d }));
+
+        // Enlaces salientes
+        link.exit().transition()
+            .duration(duration)
+            .attr('d', d => {
+                const o = { x: source.x, y: source.y };
+                return diagonal({ source: o, target: o });
+            })
+            .remove();
+
+        // Almacenar posición para la transición
+        nodes.forEach(d => {
+            d.x0 = d.x;
+            d.y0 = d.y;
+        });
+    }
+
+    // Función para manejar el evento de clic y expandir/colapsar nodos
+    function click(event, d) {
+        if (d.children) {
+            d._children = d.children;
+            d.children = null;
+        } else {
+            d.children = d._children;
+            d._children = null;
+        }
+        update(d);
+    }
+
+    window.addEventListener('resize', setupDimensions);
+    window.onload = setupDimensions;
+</script>
+</body>
+</html>
